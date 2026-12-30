@@ -138,7 +138,7 @@ async def ready():
     return {"ready": True}
 
 
-@app.api_route("/{path:path}", methods=["GET", "POST"])
+@app.api_route("/{path:path}", methods=["GET", "POST"], include_in_schema=False)
 async def proxy(request: Request, path: str):
     allow(request.url.scheme == "https", 403)
     raw = request.scope["raw_path"]
