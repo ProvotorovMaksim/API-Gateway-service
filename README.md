@@ -55,3 +55,8 @@ curl -i http://localhost:8000/health
 TODO — описать свою роль, реализованные компоненты и принятые технические решения.
 
 [Технический обзор проекта](PROJECT_REVIEW.md)
+
+## Gateway v4 • isolated target
+Launch edge:app with uvicorn, TLS, --no-proxy-headers and --no-access-log. Environment is listed in .env.example. Install requirements-v4.txt. Use pytest test_edge.py test_keys.py. Replace the old entrypoint only at an approved cutover. No Grafana, arbitrary forwarding, support, machine grants, financial administration or webhooks at this edge. Hosted login and authorization belong directly to Identity.
+
+Exact public paths are GET /health, /ready, /tariffs?product_id=…, /tariffs/{id} and POST /api/v2/identity/{register,email/verify,email/resend,password/reset-request,password/reset}. Authenticated paths are GET /api/v2/identity/me, POST /api/v2/orders, POST /api/v2/orders/{uuid}/payments and GET /api/v2/payments/{id}. Billing mutations require a stable Idempotency-Key. Retry only after inspecting the response. No browser cookies. Rate budget is per process and peer, use a single instance until a distributed ingress is approved. No CORS. See docs/openapi-v4.json for the proxy interface and upstream contracts for schemas.
