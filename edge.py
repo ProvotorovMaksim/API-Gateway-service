@@ -138,13 +138,31 @@ async def ready():
     return {"ready": True}
 
 
-@app.api_route("/{path:path}", methods=["GET", "POST"], include_in_schema=False)
+@app.api_route("/{path:path}", methods=["GET", "POST", "OPTIONS"], include_in_schema=False)
 async def proxy(request: Request, path: str):
     allow(request.url.scheme == "https", 403)
     raw = request.scope["raw_path"]
     allow(raw == ("/" + path).encode() and b"%" not in raw and b"//" not in raw)
     method = request.method
     path = "/" + path
+    origin = request.headers.get("origin")
+    if method == "OPTIONS":
+        allow(origin and origin == os.getenv("PUBLIC_ORIGIN"), 403)
+        requested = request.headers.get("access-control-request-method", "")
+        allow(requested in ("GET", "POST"), 405)
+        requested_headers = {
+            h.strip().lower()
+            for h in request.headers.get("access-control-request-headers", "").split(",")
+            if h.strip()
+        }
+        allow(requested_headers <= {"authorization", "content-type", "idempotency-key", "x-request-id"}, 403)
+        return Response(status_code=204, headers={
+            "Access-Control-Allow-Origin": origin,
+            "Access-Control-Allow-Methods": "GET, POST",
+            "Access-Control-Allow-Headers": "Authorization, Content-Type, Idempotency-Key, X-Request-ID",
+            "Access-Control-Max-Age": "300",
+            "Vary": "Origin",
+        })
     service, scope = route(method, path)
     rate(request.client.host)
     for h in [
@@ -212,8 +230,12 @@ async def proxy(request: Request, path: str):
             )
             headers["Authorization"] = auth
         try:
-            return await asyncio.wait_for(
+            result = await asyncio.wait_for(
                 forward(service, method, path, params, headers, body), 15
             )
+            if origin:
+                result.headers["Access-Control-Allow-Origin"] = origin
+                result.headers["Vary"] = "Origin"
+            return result
         except (TimeoutError, httpx.HTTPError, OSError):
             raise HTTPException(503) from None
