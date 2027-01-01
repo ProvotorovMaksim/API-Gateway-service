@@ -40,6 +40,16 @@ gate = asyncio.Semaphore(16)
 buckets = {}
 
 
+@app.middleware("http")
+async def cors_errors(request: Request, call_next):
+    response = await call_next(request)
+    origin = request.headers.get("origin")
+    if origin and origin == os.getenv("PUBLIC_ORIGIN"):
+        response.headers["Access-Control-Allow-Origin"] = origin
+        response.headers["Vary"] = "Origin"
+    return response
+
+
 def allow(ok, status=400):
     if not ok:
         raise HTTPException(status, "Request refused")
@@ -147,9 +157,12 @@ async def proxy(request: Request, path: str):
     path = "/" + path
     origin = request.headers.get("origin")
     if method == "OPTIONS":
+        for h in ("origin", "access-control-request-method", "access-control-request-headers"):
+            allow(len(request.headers.getlist(h)) <= 1)
         allow(origin and origin == os.getenv("PUBLIC_ORIGIN"), 403)
         requested = request.headers.get("access-control-request-method", "")
         allow(requested in ("GET", "POST"), 405)
+        route(requested, path)
         requested_headers = {
             h.strip().lower()
             for h in request.headers.get("access-control-request-headers", "").split(",")
@@ -233,9 +246,6 @@ async def proxy(request: Request, path: str):
             result = await asyncio.wait_for(
                 forward(service, method, path, params, headers, body), 15
             )
-            if origin:
-                result.headers["Access-Control-Allow-Origin"] = origin
-                result.headers["Vary"] = "Origin"
             return result
         except (TimeoutError, httpx.HTTPError, OSError):
             raise HTTPException(503) from None
