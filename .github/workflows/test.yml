@@ -1,0 +1,25 @@
+name: Gateway v4 tests
+
+on:
+  pull_request:
+  push:
+    branches: [feature/platform-v4]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements-v4.txt
+      - name: Run routing, CORS, TLS and JWT regression tests
+        run: python -m pytest -q -p no:cacheprovider test_edge.py test_keys.py test_security_contract.py
+      - name: Compile application modules
+        run: python -m py_compile edge.py access_v4.py settings.py
